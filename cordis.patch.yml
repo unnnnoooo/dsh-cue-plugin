@@ -1,0 +1,7 @@
+# dsh-cue-plugin bundle layer: one row mounts the package, which serves BOTH
+# halves — the node half (agent/pre-step reference injection) applies on the
+# host, and the dsh.client manifest ships the browser half (composer trigger,
+# picker, chips) through exports["./client"].
+- insert:
+    - id: cue
+      name: dsh-cue-plugin
