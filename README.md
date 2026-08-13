@@ -69,6 +69,5 @@ pnpm install
 pnpm build   # tsc --noEmit typecheck + tsdown → lib/index.js, lib/client.js
 ```
 
-`lib/` is committed (git installs use the prebuilt bundle; the `prepare`
-script only verifies it exists). A failing `prepare` means you installed a
-checkout without running `pnpm build` first.
+`lib/` is committed, so git installs use the prebuilt bundle directly (no
+`prepare`/build step runs on the installing machine).

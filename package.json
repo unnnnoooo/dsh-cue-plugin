@@ -30,8 +30,7 @@
     "cordis.patch.yml"
   ],
   "scripts": {
-    "build": "tsc --noEmit && tsdown",
-    "prepare": "node -e \"if(!require('fs').existsSync('lib/client.js')){console.error('dsh-cue-plugin: lib/client.js missing — run pnpm build before install');process.exit(1)}\""
+    "build": "tsc --noEmit && tsdown"
   },
   "license": "MIT",
   "dependencies": {
