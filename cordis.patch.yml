@@ -1,0 +1,5 @@
+# dsh-cue-plugin 的配置层。
+# 该 patch 向组合里插入一行插件：id 是行标识，name 是本包的包名（Node 模块解析需要）。
+- insert:
+    - id: cue
+      name: dsh-cue-plugin
