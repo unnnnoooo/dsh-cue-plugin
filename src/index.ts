@@ -79,60 +79,78 @@ function textOf(content: readonly ContentBlock[]): string {
   return content.flatMap(block => block.type === 'text' ? [block.text] : []).join('\n')
 }
 
-/** Match `@[label](dsh-cue:<encoded-payload>)` mentions in one prompt string. */
-const MENTION_PATTERN = /(?:@\[([^\]\n]+)\]\()?dsh-cue:([A-Za-z0-9%._~-]+)\)?/g
+/** Full marker form: `[cue 引用：@label #1 #2](dsh-cue:<token>)`. */
+const FULL_MENTION = /\[cue 引用：([^\n\]]*)\]\(dsh-cue:([A-Za-z0-9%._~-]+)\)/g
 
-/** Decode one prompt string into structured cue mentions. */
+/** Legacy forms: `@[label](dsh-cue:<token>)` and bare `dsh-cue:<token>`. */
+const PARTIAL_MENTION = /(?:@\[([^\]\n]+)\]\()?dsh-cue:([A-Za-z0-9%._~-]+)\)?/g
+
+/** Decode one prompt string into structured cue mentions (both forms, deduped). */
 function parseMentions(text: string): CueMention[] {
   const mentions: CueMention[] = []
-  for (const match of text.matchAll(MENTION_PATTERN)) {
-    const label = match[1]
-    const token = match[2]
-    if (token === undefined) continue
-    try {
-      const parsed = JSON.parse(decodeURIComponent(token)) as Partial<CueMention>
-      if (typeof parsed.sourceSessionId !== 'string' || parsed.sourceSessionId === '') continue
-      if (!Array.isArray(parsed.seqs) || parsed.seqs.length === 0) continue
-      if (!Array.isArray(parsed.context)) continue
-      const context = parsed.context.filter((entry): entry is CueContextEntry => {
-        if (typeof entry !== 'object' || entry === null) return false
-        const candidate = entry as Partial<CueContextEntry>
-        return Number.isSafeInteger(candidate.seq)
-          && (candidate.role === 'user' || candidate.role === 'assistant')
-          && typeof candidate.text === 'string'
-      })
-      if (context.length === 0) continue
-      mentions.push({
-        sourceSessionId: parsed.sourceSessionId,
-        label: typeof parsed.label === 'string' && parsed.label !== '' ? parsed.label : label ?? parsed.sourceSessionId,
-        seqs: parsed.seqs.filter(Number.isSafeInteger),
-        context,
-      })
-    } catch {
-      // Malformed token: treat as ordinary text.
+  const seen = new Set<string>()
+  for (const pattern of [FULL_MENTION, PARTIAL_MENTION]) {
+    for (const match of text.matchAll(pattern)) {
+      const label = match[1]
+      const token = match[2]
+      if (token === undefined || seen.has(token)) continue
+      seen.add(token)
+      try {
+        const parsed = JSON.parse(decodeURIComponent(token)) as Partial<CueMention>
+        if (typeof parsed.sourceSessionId !== 'string' || parsed.sourceSessionId === '') continue
+        if (!Array.isArray(parsed.seqs) || parsed.seqs.length === 0) continue
+        if (!Array.isArray(parsed.context)) continue
+        const context = parsed.context.filter((entry): entry is CueContextEntry => {
+          if (typeof entry !== 'object' || entry === null) return false
+          const candidate = entry as Partial<CueContextEntry>
+          return Number.isSafeInteger(candidate.seq)
+            && (candidate.role === 'user' || candidate.role === 'assistant')
+            && typeof candidate.text === 'string'
+        })
+        if (context.length === 0) continue
+        mentions.push({
+          sourceSessionId: parsed.sourceSessionId,
+          label: typeof parsed.label === 'string' && parsed.label !== '' ? parsed.label : label ?? parsed.sourceSessionId,
+          seqs: parsed.seqs.filter(Number.isSafeInteger),
+          context,
+        })
+      } catch {
+        // Malformed token: treat as ordinary text.
+      }
     }
   }
   return mentions
 }
 
+/** Read the label/seqs out of one mention token, with a fallback label. */
+function mentionFacts(token: string, fallbackLabel: string): { label: string; seqs: number[] } {
+  let label = fallbackLabel
+  let seqs: number[] = []
+  try {
+    const parsed = JSON.parse(decodeURIComponent(token)) as { label?: string; seqs?: number[] }
+    label = parsed.label ?? label
+    seqs = parsed.seqs ?? []
+  } catch {
+    // Malformed token: keep the fallback label.
+  }
+  return { label, seqs }
+}
+
 /**
  * Rewrite machine-readable mentions into an explicit reference marker so the
- * model knows a cue happened: `@[label](dsh-cue:…)` → `[cue 引用：@label #1 #2]`.
+ * model knows a cue happened: `[cue 引用：@label #1 #2](dsh-cue:…)` (and the
+ * legacy `@[label](dsh-cue:…)` form) → `[cue 引用：@label #1 #2]`.
  * @param text - one prompt text block.
  * @returns the rewritten text.
  */
 function rewriteMentions(text: string): string {
-  return text.replace(MENTION_PATTERN, (_full, label: string | undefined, token: string) => {
-    let labelText = label ?? 'cue'
-    let seqs: number[] = []
-    try {
-      const parsed = JSON.parse(decodeURIComponent(token)) as { label?: string; seqs?: number[] }
-      labelText = parsed.label ?? labelText
-      seqs = parsed.seqs ?? []
-    } catch {
-      // Malformed token: keep the fallback label.
-    }
-    return seqs.length === 0 ? `[cue 引用：@${labelText}]` : `[cue 引用：@${labelText} #${seqs.join(' #')}]`
+  const full = text.replace(FULL_MENTION, (_match, inlineLabel: string, token: string) => {
+    const { label, seqs } = mentionFacts(token, inlineLabel)
+    return seqs.length === 0 ? `[cue 引用：@${label}]` : `[cue 引用：@${label} #${seqs.join(' #')}]`
+  })
+  return full.replace(PARTIAL_MENTION, (_match, label: string | undefined, token: string) => {
+    const { label: resolvedLabel, seqs } = mentionFacts(token, label ?? 'cue')
+    return seqs.length === 0 ? `[cue 引用：@${resolvedLabel}]` : `[cue 引用：@${resolvedLabel} #${seqs.join(' #')}]`
   })
 }
 

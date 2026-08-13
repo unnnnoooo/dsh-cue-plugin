@@ -19,6 +19,15 @@ import type { CueButtonInject } from './CueButton.tsx'
 export const inject = ['connection', 'slots', 'inputTriggers', 'sessions']
 
 /**
+ * URI-escape one mention payload for embedding into the serialized marker.
+ * encodeURIComponent leaves `()` `'` `!` `*` unescaped; the host token
+ * scanner stops at a literal `(`, so escape them here.
+ */
+function escapeToken(ref: string): string {
+  return encodeURIComponent(ref).replace(/[()'!*]/g, c => `%${c.charCodeAt(0).toString(16).toUpperCase()}`)
+}
+
+/**
  * The '@' cue source: registered for its codec (chip serialization on
  * submit). The menu itself advertises no candidates — cue is button-driven.
  */
@@ -48,7 +57,16 @@ const cueSource: InputTriggerSource = {
       } catch {
         // Malformed ref: keep the fallback label.
       }
-      return `@[${label}](dsh-cue:${encodeURIComponent(ref)})`
+      const seqs = (() => {
+        try {
+          const parsed = JSON.parse(ref) as { seqs?: number[] }
+          return Array.isArray(parsed.seqs) ? parsed.seqs : []
+        } catch {
+          return []
+        }
+      })()
+      const marker = seqs.length === 0 ? `@${label}` : `@${label} #${seqs.join(' #')}`
+      return `[cue 引用：${marker}](dsh-cue:${escapeToken(ref)})`
     },
   },
 }

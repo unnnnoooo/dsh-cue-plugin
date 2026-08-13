@@ -25,7 +25,7 @@ dsh plugin add github:unnnnoooo/dsh-cue-plugin
 4. Send the message. On the host, an `agent/pre-step` listener parses the
    `dsh-cue:` mentions, rewrites them to a readable marker
    (`[cue 引用：@标题 #seq…]`) so the model knows a reference happened, and
-   prepends a wrapped plugin-snapshot message:
+   prepends a wrapped `session-reference` recall message:
 
    ```text
    ## Cued nodes from <title>
@@ -34,8 +34,11 @@ dsh plugin add github:unnnnoooo/dsh-cue-plugin
    ...
    ```
 
-   The snapshot carries `source.kind: 'plugin'` + `form: 'snapshot'`, so the
-   model can tell referenced context apart from the native conversation.
+   The recall message rides the harness's first-class cross-session form
+   (`source.kind: 'session-reference'` + `form: 'recall'`), so the transcript
+   renders a persistent "Session recall" node with the source label and
+   retained/omitted counts — the model and the user can both tell referenced
+   context apart from the native conversation.
 
 ## Design notes
 
@@ -52,11 +55,10 @@ dsh plugin add github:unnnnoooo/dsh-cue-plugin
 
 ## Known limitations
 
-- No persistent conversation card. Standalone bundles cannot append custom
-  session events (the log whitelist is harness-core, and log-only events
-  cannot be marked `ignorable` through the public append API), so cue usage is
-  visible only as the rewritten marker in the transcript — there is no
-  clickable cue node after the fact.
+- No custom cue card beyond the harness-native "Session recall" context row.
+  Standalone bundles cannot append custom session events (the log whitelist
+  is harness-core, and log-only events cannot be marked `ignorable` through
+  the public append API), so the recall row is the durable presentation.
 - Reading sessions written by a different harness version may fail (log
   format is not cross-version); the picker shows a friendly error instead.
 - The `@cue` trigger registers a codec only; the picker itself is
